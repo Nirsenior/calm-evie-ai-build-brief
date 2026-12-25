@@ -1,0 +1,326 @@
+// Calm Evie data model (see build brief §7).
+// SQLite for zero-setup local running. JSON-shaped fields are stored as TEXT
+// (sqlite has no native JSON/array/enum) and parsed in the app layer.
+// Every household-scoped table carries householdId for row-level access checks.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Identity & household
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(uuid())
+  email        String   @unique
+  displayName  String
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships  Membership[]
+  authSessions AuthSession[]
+}
+
+model Household {
+  id        String   @id @default(uuid())
+  name      String
+  timezone  String   @default("Asia/Jerusalem")
+  isDemo    Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  memberships Membership[]
+  dogs        Dog[]
+  invites     Invite[]
+}
+
+model Membership {
+  id          String   @id @default(uuid())
+  userId      String
+  householdId String
+  role        String   @default("member") // "owner" | "member"
+  createdAt   DateTime @default(now())
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, householdId])
+  @@index([householdId])
+}
+
+model Invite {
+  id          String    @id @default(uuid())
+  householdId String
+  token       String    @unique
+  invitedName String?
+  status      String    @default("pending") // "pending" | "accepted" | "revoked" | "expired"
+  expiresAt   DateTime
+  createdById String
+  acceptedBy  String?
+  createdAt   DateTime  @default(now())
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
+}
+
+model AuthSession {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Dog
+// ---------------------------------------------------------------------------
+
+model Dog {
+  id               String   @id @default(uuid())
+  householdId      String
+  name             String
+  breed            String?
+  approximateBirth String? // free text e.g. "כ-11 חודשים" — not a precise DOB
+  photoMediaId     String? // optional, real photo chosen by the user
+  needs            String   @default("[]") // JSON array of reported difficulties
+  goals            String   @default("[]") // JSON array of active goal keys
+  medicalNotes     String? // user-chosen info only
+  onboardingDone   Boolean  @default(false)
+  intake           String? // JSON: questionnaire answers from onboarding
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  dailyPlans          DailyPlan[]
+  sessions            TrainingSession[]
+  incidents           Incident[]
+  planRecommendations PlanRecommendation[]
+
+  @@index([householdId])
+}
+
+// ---------------------------------------------------------------------------
+// Exercise catalog (versioned, reviewable). NOT fabricated as certified.
+// ---------------------------------------------------------------------------
+
+model ExerciseTemplate {
+  id             String  @id @default(uuid())
+  slug           String  @unique
+  category       String // track key, e.g. "settle" | "arousal" | "calm_activity" | ...
+  title          String
+  goalOneLine    String
+  level          Int     @default(1) // 1 = easiest
+  estMinutes     Int     @default(5)
+  props          String  @default("[]") // JSON array of equipment strings
+  steps          String  @default("[]") // JSON array of step strings
+  successCriteria String
+  stopCriteria   String
+  prerequisites  String  @default("[]") // JSON array of template slugs
+  source         String? // inspiration / reference note
+  contentVersion Int     @default(1)
+  reviewStatus   String  @default("draft") // "draft" | "needs_review" | "reviewed"
+  reviewedBy     String? // e.g. "R+ trainer / behavior vet" — never fabricated
+  reviewedAt     DateTime?
+  createdAt      DateTime @default(now())
+
+  planItems PlanItem[]
+}
+
+// ---------------------------------------------------------------------------
+// Daily plan
+// ---------------------------------------------------------------------------
+
+model DailyPlan {
+  id        String   @id @default(uuid())
+  dogId     String
+  localDate String // YYYY-MM-DD in household timezone
+  revision  Int      @default(1)
+  goal      String // primary goal key for the day
+  rationale String? // why this plan (from recommendation)
+  ruleVersion String @default("v1")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  dog       Dog        @relation(fields: [dogId], references: [id], onDelete: Cascade)
+  planItems PlanItem[]
+
+  @@unique([dogId, localDate])
+  @@index([dogId])
+}
+
+model PlanItem {
+  id                 String   @id @default(uuid())
+  dailyPlanId        String
+  exerciseTemplateId String
+  orderIndex         Int      @default(0)
+  level              Int      @default(1)
+  suggestedMinutes   Int      @default(5)
+  status             String   @default("todo") // "todo" | "done" | "skipped"
+  // Atomic daily outcome: which attempt last set the result (prevents overwrite races)
+  lastOutcome        String? // "success" | "hard" | "stopped" | "not_measured"
+  completedByUserId  String?
+  completedAt        DateTime?
+
+  dailyPlan DailyPlan        @relation(fields: [dailyPlanId], references: [id], onDelete: Cascade)
+  exercise  ExerciseTemplate @relation(fields: [exerciseTemplateId], references: [id])
+  attempts  ExerciseAttempt[]
+
+  @@index([dailyPlanId])
+}
+
+// ---------------------------------------------------------------------------
+// Training sessions & attempts
+// ---------------------------------------------------------------------------
+
+model TrainingSession {
+  id          String   @id @default(uuid())
+  householdId String
+  dogId       String
+  userId      String // who ran this session
+  localDate   String
+  startedAt   DateTime @default(now())
+  endedAt     DateTime?
+  note        String?
+  createdAt   DateTime @default(now())
+
+  dog       Dog @relation(fields: [dogId], references: [id], onDelete: Cascade)
+
+  attempts ExerciseAttempt[]
+  summary  SessionSummary?
+
+  @@index([householdId])
+  @@index([dogId])
+}
+
+model ExerciseAttempt {
+  id           String   @id @default(uuid())
+  sessionId    String
+  planItemId   String?
+  userId       String // performer identity
+  completed    Boolean  @default(false) // did they run the exercise at all
+  outcome      String // "success" | "hard" | "stopped" | "not_measured"
+  difficulty   Int? // nullable reported difficulty 1-5
+  calmSeconds  Int? // optional measured calm duration
+  contextNote  String?
+  clientKey    String? // idempotency key from client (prevents dupes on retry)
+  createdAt    DateTime @default(now())
+
+  session  TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  planItem PlanItem?       @relation(fields: [planItemId], references: [id])
+
+  @@unique([clientKey])
+  @@index([sessionId])
+}
+
+// ---------------------------------------------------------------------------
+// Media (private storage, consent-aware)
+// ---------------------------------------------------------------------------
+
+model MediaAsset {
+  id             String   @id @default(uuid())
+  householdId    String
+  ownerUserId    String
+  purpose        String // "summary_audio" | "incident_video" | "dog_photo"
+  storageKey     String // path under MEDIA_DIR, never public
+  mimeType       String
+  bytes          Int      @default(0)
+  durationSec    Int?
+  processingStatus String @default("stored") // "stored" | "processing" | "processed" | "error"
+  retain         Boolean  @default(false) // user chose to keep raw media
+  retainUntil    DateTime?
+  deletedAt      DateTime?
+  createdAt      DateTime @default(now())
+
+  @@index([householdId])
+}
+
+// ---------------------------------------------------------------------------
+// Session summaries (voice/text) — draft vs approved kept separate
+// ---------------------------------------------------------------------------
+
+model SessionSummary {
+  id            String   @id @default(uuid())
+  sessionId     String   @unique
+  householdId   String
+  transcript    String? // Hebrew transcript if produced
+  audioMediaId  String?
+  draftJson     String? // AI/structured draft (NOT counted in metrics until approved)
+  approvedJson  String? // user-approved summary
+  approvedAt    DateTime?
+  approvedBy    String?
+  modelMeta     String? // provider/model/version info
+  status        String   @default("draft") // "draft" | "approved" | "rejected" | "error" | "pending"
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  session TrainingSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
+}
+
+// ---------------------------------------------------------------------------
+// SOS incidents
+// ---------------------------------------------------------------------------
+
+model Incident {
+  id              String   @id @default(uuid())
+  householdId     String
+  dogId           String
+  userId          String
+  localDate       String
+  trigger         String? // "play_ended" | "guests" | "crate" | "noise" | "walk" | "none" | "other"
+  context         String? // free text
+  reportedSigns   String   @default("[]") // JSON: user-reported risk signs (pain/bite/breathing...)
+  isNewBehavior   Boolean?
+  mediaId         String?
+  hasAudio        Boolean  @default(false) // whether media truly carried audio
+  riskLevel       String   @default("unknown") // "unknown" | "routine" | "caution" | "urgent"
+  analysisJson    String? // structured AI analysis (observations/hypotheses/actions...)
+  analysisStatus  String   @default("pending") // "pending" | "ready" | "error" | "unavailable"
+  modelMeta       String?
+  userOutcome     String? // "calmed" | "still_hard" | "worsened" | "not_measured"
+  recoverySeconds Int? // nullable
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  dog Dog @relation(fields: [dogId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
+  @@index([dogId])
+}
+
+// ---------------------------------------------------------------------------
+// Plan recommendations (proposal + accept/decline + rationale + source)
+// ---------------------------------------------------------------------------
+
+model PlanRecommendation {
+  id             String   @id @default(uuid())
+  dogId          String
+  householdId    String
+  forLocalDate   String
+  proposalJson   String // ranked exercise ids, durations, level
+  rationale      String
+  sourceEventIds String   @default("[]") // JSON: attempt/summary/incident ids used
+  ruleVersion    String   @default("v1")
+  accepted       Boolean?
+  decidedByUserId String?
+  decidedAt      DateTime?
+  createdAt      DateTime @default(now())
+
+  dog Dog @relation(fields: [dogId], references: [id], onDelete: Cascade)
+
+  @@index([dogId])
+}

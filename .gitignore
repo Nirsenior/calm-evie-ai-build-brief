@@ -1,0 +1,27 @@
+node_modules/
+.next/
+out/
+build/
+dist/
+
+# Local database + uploaded media (never commit real data/media)
+prisma/dev.db
+prisma/dev.db-journal
+/data/
+/storage/
+
+# Env
+.env
+.env.local
+.env*.local
+
+# OS / editor
+.DS_Store
+*.log
+npm-debug.log*
+
+# Test output
+/test-results/
+/playwright-report/
+/coverage/
+next-env.d.ts
