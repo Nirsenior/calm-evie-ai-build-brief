@@ -3,6 +3,7 @@
 import { useEffect, useState, use } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
+import ExerciseVisual from "@/components/ExerciseVisual";
 
 type Item = {
   id: string;
@@ -14,6 +15,8 @@ type Item = {
   props: string[];
   successCriteria: string;
   stopCriteria: string;
+  troubleshooting: string[];
+  visualKey: string | null;
   reviewStatus: string;
 };
 
@@ -153,6 +156,7 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
       {/* INTRO */}
       {phase === "intro" && (
         <div className="card stack">
+          <ExerciseVisual visualKey={item.visualKey} />
           <div className="row spread">
             <h1 style={{ margin: 0 }}>{item.title}</h1>
             <span className="muted">כ-{item.suggestedMinutes} דק'</span>
@@ -179,12 +183,20 @@ export default function SessionPage({ params }: { params: Promise<{ id: string }
           <div className="steps-ind">
             {item.steps.map((_, i) => <span key={i} className={i <= stepIdx ? "on" : ""} />)}
           </div>
+          {stepIdx === 0 && <ExerciseVisual visualKey={item.visualKey} size="sm" />}
           <p style={{ fontSize: "1.15rem" }}>{item.steps[stepIdx]}</p>
 
           <div className="card flat sage">
             <strong className="tiny">איך לדעת שזה הצליח</strong>
             <p className="tiny" style={{ margin: "4px 0 0" }}>{item.successCriteria}</p>
           </div>
+
+          {item.troubleshooting.length > 0 && (
+            <details className="tshoot card flat">
+              <summary>נתקעתם? רעיונות שיעזרו</summary>
+              <ul>{item.troubleshooting.map((t, i) => <li key={i}>{t}</li>)}</ul>
+            </details>
+          )}
 
           <div className="card flat stack">
             <div className="row spread">

@@ -128,6 +128,8 @@ model ExerciseTemplate {
   steps          String  @default("[]") // JSON array of step strings
   successCriteria String
   stopCriteria   String
+  troubleshooting String @default("[]") // JSON array of "if stuck" hints
+  visualKey      String? // illustration key shown in the guided session
   prerequisites  String  @default("[]") // JSON array of template slugs
   source         String? // inspiration / reference note
   contentVersion Int     @default(1)

@@ -59,6 +59,8 @@ export const GET = handler(async () => {
       props: parseJson<string[]>(it.exercise.props, []),
       successCriteria: it.exercise.successCriteria,
       stopCriteria: it.exercise.stopCriteria,
+      troubleshooting: parseJson<string[]>(it.exercise.troubleshooting, []),
+      visualKey: it.exercise.visualKey,
       reviewStatus: it.exercise.reviewStatus,
     })),
   });

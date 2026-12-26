@@ -265,3 +265,14 @@ textarea { min-height: 90px; resize: vertical; }
 .hidden { display: none; }
 .err { color: var(--danger); font-size: 0.85rem; }
 .ok-text { color: var(--ok); font-size: 0.85rem; }
+
+/* exercise illustrations (guided session) */
+.exercise-visual { width: 100%; border-radius: 14px; overflow: hidden; line-height: 0; }
+.exercise-visual svg { width: 100%; height: auto; display: block; }
+.exercise-visual.sm { max-width: 220px; margin-inline: auto; }
+.tshoot summary { cursor: pointer; font-weight: 600; font-size: .85rem; color: var(--sage-dark); list-style: none; padding: 2px 0; }
+.tshoot summary::-webkit-details-marker { display: none; }
+.tshoot summary::before { content: "▸"; margin-inline-end: 6px; display: inline-block; transition: transform .15s; }
+.tshoot[open] summary::before { transform: rotate(90deg); }
+.tshoot ul { margin: 6px 0 0; padding-inline-start: 18px; }
+.tshoot li { margin-bottom: 4px; font-size: .82rem; color: var(--ink-soft); }
